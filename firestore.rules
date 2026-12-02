@@ -1,0 +1,365 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTikTokHandle(handle) {
+      return handle is string
+        && handle.size() >= 3
+        && handle.size() <= 32
+        && handle.matches('^@[a-zA-Z0-9._]{2,30}$');
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'tiktokHandle', 'region', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'tiktokHandle', 'region', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == uid && data.uid == request.auth.uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 150
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && isValidTikTokHandle(data.tiktokHandle)
+        && data.region is string && data.region in ['USD', 'EUR', 'GBP', 'CAD', 'AUD']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCoinWallet(data, uid) {
+      return data.keys().hasAll(['ownerId', 'tiktokHandle', 'coinBalance', 'totalDepositedCoins', 'totalDepositedUsd', 'totalGiftedCoins', 'lastTxId', 'lastTxType', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'tiktokHandle', 'coinBalance', 'totalDepositedCoins', 'totalDepositedUsd', 'totalGiftedCoins', 'lastTxId', 'lastTxType', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == uid && data.ownerId == request.auth.uid
+        && isValidTikTokHandle(data.tiktokHandle)
+        && data.coinBalance is int && data.coinBalance >= 0 && data.coinBalance <= 10000000
+        && data.totalDepositedCoins is int && data.totalDepositedCoins >= 0 && data.totalDepositedCoins <= 50000000
+        && (data.totalDepositedUsd is int || data.totalDepositedUsd is float) && data.totalDepositedUsd >= 0 && data.totalDepositedUsd <= 1000000
+        && data.totalGiftedCoins is int && data.totalGiftedCoins >= 0 && data.totalGiftedCoins <= 50000000
+        && isValidId(data.lastTxId)
+        && data.lastTxType is string && data.lastTxType in ['init', 'deposit', 'gift', 'withdraw']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCashWallet(data, uid) {
+      return data.keys().hasAll(['ownerId', 'cashBalanceUsd', 'totalCashDepositedUsd', 'totalCashSpentUsd', 'lastTxId', 'lastTxType', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'cashBalanceUsd', 'totalCashDepositedUsd', 'totalCashSpentUsd', 'lastTxId', 'lastTxType', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == uid && data.ownerId == request.auth.uid
+        && (data.cashBalanceUsd is int || data.cashBalanceUsd is float) && data.cashBalanceUsd >= 0 && data.cashBalanceUsd <= 1000000
+        && (data.totalCashDepositedUsd is int || data.totalCashDepositedUsd is float) && data.totalCashDepositedUsd >= 0 && data.totalCashDepositedUsd <= 5000000
+        && (data.totalCashSpentUsd is int || data.totalCashSpentUsd is float) && data.totalCashSpentUsd >= 0 && data.totalCashSpentUsd <= 5000000
+        && isValidId(data.lastTxId)
+        && data.lastTxType is string && data.lastTxType in ['init', 'topup', 'coin_buy', 'coin_withdraw']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCashTopup(data) {
+      return data.keys().hasAll(['ownerId', 'amountUsd', 'paymentMethod', 'status', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'amountUsd', 'paymentMethod', 'status', 'createdAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && (data.amountUsd is int || data.amountUsd is float) && data.amountUsd >= 1.0 && data.amountUsd <= 5000.0
+        && data.paymentMethod is string && data.paymentMethod in ['Card •••• 4242', 'Apple Pay', 'Google Pay', 'Bank ACH Deposit']
+        && data.status is string && data.status == 'completed'
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCoinDeposit(data) {
+      return data.keys().hasAll(['ownerId', 'tiktokHandle', 'packageName', 'coinsPurchased', 'bonusCoins', 'totalCoinsCredited', 'amountUsd', 'paymentMethod', 'status', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'tiktokHandle', 'packageName', 'coinsPurchased', 'bonusCoins', 'totalCoinsCredited', 'amountUsd', 'paymentMethod', 'status', 'createdAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && isValidTikTokHandle(data.tiktokHandle)
+        && data.packageName is string && data.packageName.size() >= 1 && data.packageName.size() <= 60
+        && data.coinsPurchased is int && data.coinsPurchased >= 30 && data.coinsPurchased <= 250000
+        && data.bonusCoins is int && data.bonusCoins >= 0 && data.bonusCoins <= 50000
+        && data.totalCoinsCredited is int && data.totalCoinsCredited == data.coinsPurchased + data.bonusCoins
+        && (data.amountUsd is int || data.amountUsd is float) && data.amountUsd >= 0.3 && data.amountUsd <= 5000.0
+        && (data.amountUsd * 150) >= data.coinsPurchased
+        && data.paymentMethod is string && data.paymentMethod in ['Deposit Balance', 'Card •••• 4242', 'Apple Pay', 'Google Pay', 'Bank ACH Deposit']
+        && data.status is string && data.status == 'completed'
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCoinGift(data) {
+      return data.keys().hasAll(['ownerId', 'senderHandle', 'recipientHandle', 'recipientName', 'giftId', 'giftName', 'unitCoins', 'quantity', 'totalCoins', 'note', 'status', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'senderHandle', 'recipientHandle', 'recipientName', 'giftId', 'giftName', 'unitCoins', 'quantity', 'totalCoins', 'note', 'status', 'createdAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && isValidTikTokHandle(data.senderHandle)
+        && isValidTikTokHandle(data.recipientHandle)
+        && data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 80
+        && data.giftId is string && data.giftId.size() >= 1 && data.giftId.size() <= 40
+        && data.giftName is string && data.giftName.size() >= 1 && data.giftName.size() <= 60
+        && data.unitCoins is int && data.unitCoins >= 1 && data.unitCoins <= 100000
+        && data.quantity is int && data.quantity >= 1 && data.quantity <= 999
+        && data.totalCoins is int && data.totalCoins == data.unitCoins * data.quantity
+        && data.note is string && data.note.size() <= 140
+        && data.status is string && data.status == 'sent'
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCoinWithdrawal(data) {
+      return data.keys().hasAll(['ownerId', 'tiktokHandle', 'coinsWithdrawn', 'payoutUsd', 'payoutMethod', 'destinationDetail', 'status', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'tiktokHandle', 'coinsWithdrawn', 'payoutUsd', 'payoutMethod', 'destinationDetail', 'status', 'createdAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && isValidTikTokHandle(data.tiktokHandle)
+        && data.coinsWithdrawn is int && data.coinsWithdrawn >= 100 && data.coinsWithdrawn <= 250000
+        && (data.payoutUsd is int || data.payoutUsd is float) && data.payoutUsd >= 0.5 && data.payoutUsd <= 1250.0
+        && data.payoutUsd >= (data.coinsWithdrawn * 0.005) - 0.001
+        && data.payoutUsd <= (data.coinsWithdrawn * 0.005) + 0.001
+        && data.payoutMethod is string && data.payoutMethod in ['Deposit Balance', 'Bank ACH Payout', 'PayPal Payout', 'Debit Card Instant']
+        && data.destinationDetail is string && data.destinationDetail.size() <= 80
+        && data.status is string && data.status == 'completed'
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'tiktokHandle', 'region', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /wallets/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidCoinWallet(incoming(), userId)
+        && incoming().coinBalance == 0
+        && incoming().totalDepositedCoins == 0
+        && incoming().totalDepositedUsd == 0
+        && incoming().totalGiftedCoins == 0
+        && incoming().lastTxType == 'init'
+        && incoming().lastTxId == 'init'
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidCoinWallet(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Sync TikTok Handle
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['tiktokHandle', 'updatedAt'])
+          )
+          ||
+          // Action 2: Atomic Deposit Credit (Coin Buy)
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['coinBalance', 'totalDepositedCoins', 'totalDepositedUsd', 'lastTxId', 'lastTxType', 'updatedAt'])
+            && incoming().lastTxType == 'deposit'
+            && !exists(/databases/$(database)/documents/deposits/$(incoming().lastTxId))
+            && existsAfter(/databases/$(database)/documents/deposits/$(incoming().lastTxId))
+            && getAfter(/databases/$(database)/documents/deposits/$(incoming().lastTxId)).data.ownerId == request.auth.uid
+            && incoming().coinBalance == existing().coinBalance + getAfter(/databases/$(database)/documents/deposits/$(incoming().lastTxId)).data.totalCoinsCredited
+            && incoming().totalDepositedCoins == existing().totalDepositedCoins + getAfter(/databases/$(database)/documents/deposits/$(incoming().lastTxId)).data.totalCoinsCredited
+            && incoming().totalDepositedUsd >= existing().totalDepositedUsd + getAfter(/databases/$(database)/documents/deposits/$(incoming().lastTxId)).data.amountUsd - 0.001
+            && incoming().totalDepositedUsd <= existing().totalDepositedUsd + getAfter(/databases/$(database)/documents/deposits/$(incoming().lastTxId)).data.amountUsd + 0.001
+          )
+          ||
+          // Action 3: Atomic Gift Debit
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['coinBalance', 'totalGiftedCoins', 'lastTxId', 'lastTxType', 'updatedAt'])
+            && incoming().lastTxType == 'gift'
+            && !exists(/databases/$(database)/documents/gifts/$(incoming().lastTxId))
+            && existsAfter(/databases/$(database)/documents/gifts/$(incoming().lastTxId))
+            && getAfter(/databases/$(database)/documents/gifts/$(incoming().lastTxId)).data.ownerId == request.auth.uid
+            && incoming().coinBalance == existing().coinBalance - getAfter(/databases/$(database)/documents/gifts/$(incoming().lastTxId)).data.totalCoins
+            && incoming().coinBalance >= 0
+            && incoming().totalGiftedCoins == existing().totalGiftedCoins + getAfter(/databases/$(database)/documents/gifts/$(incoming().lastTxId)).data.totalCoins
+          )
+          ||
+          // Action 4: Atomic Coin Withdrawal Debit
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['coinBalance', 'lastTxId', 'lastTxType', 'updatedAt'])
+            && incoming().lastTxType == 'withdraw'
+            && !exists(/databases/$(database)/documents/withdrawals/$(incoming().lastTxId))
+            && existsAfter(/databases/$(database)/documents/withdrawals/$(incoming().lastTxId))
+            && getAfter(/databases/$(database)/documents/withdrawals/$(incoming().lastTxId)).data.ownerId == request.auth.uid
+            && incoming().coinBalance == existing().coinBalance - getAfter(/databases/$(database)/documents/withdrawals/$(incoming().lastTxId)).data.coinsWithdrawn
+            && incoming().coinBalance >= 0
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /cash_wallets/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidCashWallet(incoming(), userId)
+        && incoming().cashBalanceUsd == 0
+        && incoming().totalCashDepositedUsd == 0
+        && incoming().totalCashSpentUsd == 0
+        && incoming().lastTxType == 'init'
+        && incoming().lastTxId == 'init'
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidCashWallet(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Atomic Cash Topup Deposit
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['cashBalanceUsd', 'totalCashDepositedUsd', 'lastTxId', 'lastTxType', 'updatedAt'])
+            && incoming().lastTxType == 'topup'
+            && !exists(/databases/$(database)/documents/cash_topups/$(incoming().lastTxId))
+            && existsAfter(/databases/$(database)/documents/cash_topups/$(incoming().lastTxId))
+            && getAfter(/databases/$(database)/documents/cash_topups/$(incoming().lastTxId)).data.ownerId == request.auth.uid
+            && incoming().cashBalanceUsd >= existing().cashBalanceUsd + getAfter(/databases/$(database)/documents/cash_topups/$(incoming().lastTxId)).data.amountUsd - 0.001
+            && incoming().cashBalanceUsd <= existing().cashBalanceUsd + getAfter(/databases/$(database)/documents/cash_topups/$(incoming().lastTxId)).data.amountUsd + 0.001
+            && incoming().totalCashDepositedUsd >= existing().totalCashDepositedUsd + getAfter(/databases/$(database)/documents/cash_topups/$(incoming().lastTxId)).data.amountUsd - 0.001
+            && incoming().totalCashDepositedUsd <= existing().totalCashDepositedUsd + getAfter(/databases/$(database)/documents/cash_topups/$(incoming().lastTxId)).data.amountUsd + 0.001
+          )
+          ||
+          // Action 2: Spend Deposit Balance to Buy Coins
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['cashBalanceUsd', 'totalCashSpentUsd', 'lastTxId', 'lastTxType', 'updatedAt'])
+            && incoming().lastTxType == 'coin_buy'
+            && !exists(/databases/$(database)/documents/deposits/$(incoming().lastTxId))
+            && existsAfter(/databases/$(database)/documents/deposits/$(incoming().lastTxId))
+            && getAfter(/databases/$(database)/documents/deposits/$(incoming().lastTxId)).data.ownerId == request.auth.uid
+            && getAfter(/databases/$(database)/documents/deposits/$(incoming().lastTxId)).data.paymentMethod == 'Deposit Balance'
+            && incoming().cashBalanceUsd >= 0
+            && incoming().cashBalanceUsd >= existing().cashBalanceUsd - getAfter(/databases/$(database)/documents/deposits/$(incoming().lastTxId)).data.amountUsd - 0.001
+            && incoming().cashBalanceUsd <= existing().cashBalanceUsd - getAfter(/databases/$(database)/documents/deposits/$(incoming().lastTxId)).data.amountUsd + 0.001
+            && incoming().totalCashSpentUsd >= existing().totalCashSpentUsd + getAfter(/databases/$(database)/documents/deposits/$(incoming().lastTxId)).data.amountUsd - 0.001
+            && incoming().totalCashSpentUsd <= existing().totalCashSpentUsd + getAfter(/databases/$(database)/documents/deposits/$(incoming().lastTxId)).data.amountUsd + 0.001
+          )
+          ||
+          // Action 3: Credit Deposit Balance from Coin Withdrawal
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['cashBalanceUsd', 'totalCashDepositedUsd', 'lastTxId', 'lastTxType', 'updatedAt'])
+            && incoming().lastTxType == 'coin_withdraw'
+            && !exists(/databases/$(database)/documents/withdrawals/$(incoming().lastTxId))
+            && existsAfter(/databases/$(database)/documents/withdrawals/$(incoming().lastTxId))
+            && getAfter(/databases/$(database)/documents/withdrawals/$(incoming().lastTxId)).data.ownerId == request.auth.uid
+            && getAfter(/databases/$(database)/documents/withdrawals/$(incoming().lastTxId)).data.payoutMethod == 'Deposit Balance'
+            && incoming().cashBalanceUsd >= existing().cashBalanceUsd + getAfter(/databases/$(database)/documents/withdrawals/$(incoming().lastTxId)).data.payoutUsd - 0.001
+            && incoming().cashBalanceUsd <= existing().cashBalanceUsd + getAfter(/databases/$(database)/documents/withdrawals/$(incoming().lastTxId)).data.payoutUsd + 0.001
+            && incoming().totalCashDepositedUsd >= existing().totalCashDepositedUsd + getAfter(/databases/$(database)/documents/withdrawals/$(incoming().lastTxId)).data.payoutUsd - 0.001
+            && incoming().totalCashDepositedUsd <= existing().totalCashDepositedUsd + getAfter(/databases/$(database)/documents/withdrawals/$(incoming().lastTxId)).data.payoutUsd + 0.001
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /cash_topups/{topupId} {
+      allow get: if isSignedIn() && isValidId(topupId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(topupId)
+        && isValidCashTopup(incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/cash_wallets/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/cash_wallets/$(request.auth.uid)).data.lastTxType == 'topup'
+        && getAfter(/databases/$(database)/documents/cash_wallets/$(request.auth.uid)).data.lastTxId == topupId;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /deposits/{depositId} {
+      allow get: if isSignedIn() && isValidId(depositId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(depositId)
+        && isValidCoinDeposit(incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/wallets/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.lastTxType == 'deposit'
+        && getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.lastTxId == depositId
+        && (
+          incoming().paymentMethod != 'Deposit Balance'
+          || (
+            exists(/databases/$(database)/documents/cash_wallets/$(request.auth.uid))
+            && getAfter(/databases/$(database)/documents/cash_wallets/$(request.auth.uid)).data.lastTxType == 'coin_buy'
+            && getAfter(/databases/$(database)/documents/cash_wallets/$(request.auth.uid)).data.lastTxId == depositId
+          )
+        );
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /gifts/{giftId} {
+      allow get: if isSignedIn() && isValidId(giftId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(giftId)
+        && isValidCoinGift(incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/wallets/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.lastTxType == 'gift'
+        && getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.lastTxId == giftId;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /withdrawals/{withdrawId} {
+      allow get: if isSignedIn() && isValidId(withdrawId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(withdrawId)
+        && isValidCoinWithdrawal(incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/wallets/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.lastTxType == 'withdraw'
+        && getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.lastTxId == withdrawId
+        && (
+          incoming().payoutMethod != 'Deposit Balance'
+          || (
+            exists(/databases/$(database)/documents/cash_wallets/$(request.auth.uid))
+            && getAfter(/databases/$(database)/documents/cash_wallets/$(request.auth.uid)).data.lastTxType == 'coin_withdraw'
+            && getAfter(/databases/$(database)/documents/cash_wallets/$(request.auth.uid)).data.lastTxId == withdrawId
+          )
+        );
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

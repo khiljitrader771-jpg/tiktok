@@ -1,0 +1,8 @@
+{
+  "name": "Remix PulseCoin — TikTok Coin Vault \u0026 Gifting Studio",
+  "description": "Manage your TikTok coin wallet, purchase instant coin deposits, and send live creator gifts with real-time transaction tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

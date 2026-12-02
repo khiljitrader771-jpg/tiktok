@@ -1,0 +1,414 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account linked to a TikTok handle and currency preference.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 150
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "tiktokHandle": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^@[a-zA-Z0-9._]{2,30}$"
+        },
+        "region": {
+          "type": "string",
+          "enum": ["USD", "EUR", "GBP", "CAD", "AUD"],
+          "maxLength": 8
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "tiktokHandle", "region", "createdAt", "updatedAt"]
+    },
+    "CoinWallet": {
+      "title": "CoinWallet",
+      "description": "Private TikTok coin balance and cumulative deposit/gifting totals for a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tiktokHandle": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^@[a-zA-Z0-9._]{2,30}$"
+        },
+        "coinBalance": {
+          "type": "integer",
+          "description": "Current available TikTok coins"
+        },
+        "totalDepositedCoins": {
+          "type": "integer",
+          "description": "Lifetime coins purchased via deposits"
+        },
+        "totalDepositedUsd": {
+          "type": "number",
+          "description": "Lifetime USD spent on coin buys"
+        },
+        "totalGiftedCoins": {
+          "type": "integer",
+          "description": "Lifetime coins gifted to creators"
+        },
+        "lastTxId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lastTxType": {
+          "type": "string",
+          "enum": ["init", "deposit", "gift", "withdraw"],
+          "maxLength": 16
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "tiktokHandle",
+        "coinBalance",
+        "totalDepositedCoins",
+        "totalDepositedUsd",
+        "totalGiftedCoins",
+        "lastTxId",
+        "lastTxType",
+        "updatedAt"
+      ]
+    },
+    "CashWallet": {
+      "title": "CashWallet",
+      "description": "Private USD deposit balance used to buy TikTok coin packages and receive instant coin withdrawal transfers.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "cashBalanceUsd": {
+          "type": "number",
+          "description": "Available deposited USD funds"
+        },
+        "totalCashDepositedUsd": {
+          "type": "number",
+          "description": "Lifetime USD funds deposited"
+        },
+        "totalCashSpentUsd": {
+          "type": "number",
+          "description": "Lifetime USD spent from deposit balance to buy coins"
+        },
+        "lastTxId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lastTxType": {
+          "type": "string",
+          "enum": ["init", "topup", "coin_buy", "coin_withdraw"],
+          "maxLength": 16
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "cashBalanceUsd",
+        "totalCashDepositedUsd",
+        "totalCashSpentUsd",
+        "lastTxId",
+        "lastTxType",
+        "updatedAt"
+      ]
+    },
+    "CashTopup": {
+      "title": "CashTopup",
+      "description": "Immutable cash deposit record adding USD funds to a user cash wallet.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "amountUsd": {
+          "type": "number"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["Card •••• 4242", "Apple Pay", "Google Pay", "Bank ACH Deposit"],
+          "maxLength": 32
+        },
+        "status": {
+          "type": "string",
+          "enum": ["completed"],
+          "maxLength": 16
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "amountUsd", "paymentMethod", "status", "createdAt"]
+    },
+    "CoinDeposit": {
+      "title": "CoinDeposit",
+      "description": "Immutable deposit purchase transaction crediting TikTok coins to a user wallet.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tiktokHandle": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^@[a-zA-Z0-9._]{2,30}$"
+        },
+        "packageName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "coinsPurchased": {
+          "type": "integer"
+        },
+        "bonusCoins": {
+          "type": "integer"
+        },
+        "totalCoinsCredited": {
+          "type": "integer"
+        },
+        "amountUsd": {
+          "type": "number"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["Deposit Balance", "Card •••• 4242", "Apple Pay", "Google Pay", "Bank ACH Deposit"],
+          "maxLength": 32
+        },
+        "status": {
+          "type": "string",
+          "enum": ["completed"],
+          "maxLength": 16
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "tiktokHandle",
+        "packageName",
+        "coinsPurchased",
+        "bonusCoins",
+        "totalCoinsCredited",
+        "amountUsd",
+        "paymentMethod",
+        "status",
+        "createdAt"
+      ]
+    },
+    "CoinGift": {
+      "title": "CoinGift",
+      "description": "Immutable coin gift sent from a user wallet to a TikTok creator handle.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderHandle": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^@[a-zA-Z0-9._]{2,30}$"
+        },
+        "recipientHandle": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^@[a-zA-Z0-9._]{2,30}$"
+        },
+        "recipientName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "giftId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "giftName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "unitCoins": {
+          "type": "integer"
+        },
+        "quantity": {
+          "type": "integer"
+        },
+        "totalCoins": {
+          "type": "integer"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "status": {
+          "type": "string",
+          "enum": ["sent"],
+          "maxLength": 16
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "senderHandle",
+        "recipientHandle",
+        "recipientName",
+        "giftId",
+        "giftName",
+        "unitCoins",
+        "quantity",
+        "totalCoins",
+        "note",
+        "status",
+        "createdAt"
+      ]
+    },
+    "CoinWithdrawal": {
+      "title": "CoinWithdrawal",
+      "description": "Immutable coin withdrawal record debiting TikTok coins from a user wallet to Deposit Balance or external payout.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tiktokHandle": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^@[a-zA-Z0-9._]{2,30}$"
+        },
+        "coinsWithdrawn": {
+          "type": "integer"
+        },
+        "payoutUsd": {
+          "type": "number"
+        },
+        "payoutMethod": {
+          "type": "string",
+          "enum": ["Deposit Balance", "Bank ACH Payout", "PayPal Payout", "Debit Card Instant"],
+          "maxLength": 32
+        },
+        "destinationDetail": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "status": {
+          "type": "string",
+          "enum": ["completed"],
+          "maxLength": 16
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "tiktokHandle",
+        "coinsWithdrawn",
+        "payoutUsd",
+        "payoutMethod",
+        "destinationDetail",
+        "status",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private user account profile containing email and linked TikTok handle."
+    },
+    "/wallets/{userId}": {
+      "schema": {
+        "$ref": "#/entities/CoinWallet"
+      },
+      "description": "Private coin wallet tracking balance, total deposited coins/USD, and total gifted coins."
+    },
+    "/cash_wallets/{userId}": {
+      "schema": {
+        "$ref": "#/entities/CashWallet"
+      },
+      "description": "Private USD deposit wallet balance used for buying TikTok coin packages."
+    },
+    "/cash_topups/{topupId}": {
+      "schema": {
+        "$ref": "#/entities/CashTopup"
+      },
+      "description": "Immutable ledger of USD cash deposits funding the user deposit wallet."
+    },
+    "/deposits/{depositId}": {
+      "schema": {
+        "$ref": "#/entities/CoinDeposit"
+      },
+      "description": "Immutable ledger of coin purchases linked atomically to coin wallet credits."
+    },
+    "/gifts/{giftId}": {
+      "schema": {
+        "$ref": "#/entities/CoinGift"
+      },
+      "description": "Immutable ledger of live creator coin gifts linked atomically to wallet debits."
+    },
+    "/withdrawals/{withdrawId}": {
+      "schema": {
+        "$ref": "#/entities/CoinWithdrawal"
+      },
+      "description": "Immutable ledger of TikTok coin withdrawals linked atomically to coin wallet debits."
+    }
+  }
+}
